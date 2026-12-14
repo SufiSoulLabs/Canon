@@ -1,0 +1,12 @@
+node_modules/
+build/
+dist/
+coverage/
+.aistudio/
+.vscode/
+.DS_Store
+*.log
+*.tsbuildinfo
+server.js
+.env*
+!.env.example
