@@ -52,7 +52,15 @@ NODE_ENV=production npm start
 See `.env.example`:
 
 - `GEMINI_API_KEY` (required) — Server-side API key; never exposed to the browser.
+- `GEMINI_PRIMARY_MODEL` / `GEMINI_FALLBACK_MODEL` (optional) — Override the default Gemini model IDs if your external API key uses different model aliases (e.g., `gemini-2.5-pro` and `gemini-2.5-flash`).
 - `PORT` (optional) — HTTP port, defaults to `3000`.
+
+## Swapping LLM Providers (Claude / OpenAI)
+
+All LLM API calls are isolated in `server.ts` behind two patterns so another developer or AI coding agent can switch providers without touching prompts, schemas, or the Stage 3 HTTP verifier:
+
+1. **Structured JSON calls (1 function):** Replace `generateContentWithFallback` in `server.ts` (used by Stage 1 outline, Stage 2 phase expansion, Stage 3.6 semantic audit, `/api/roadmap/refine-phase`, and `/api/gate/*`) with your provider's structured JSON / tool-schema call.
+2. **Web-search-grounded text calls (3 functions):** Replace the `tools: [{ googleSearch: {} }]` calls inside `fetchFieldLandscapeBrief`, `repairUrlsWithGroundedSearch`, and `backfillUnderfilledModuleResources` with your provider's web search tool (e.g., Anthropic's `web_search` tool or Tavily/Brave/Exa). Stage 3's deterministic HTTP, parent-path, MIT OCW, Crossref, Open Library, and arXiv checks require no LLM key and work unchanged.
 
 ## Stack
 

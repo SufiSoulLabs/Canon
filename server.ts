@@ -1730,8 +1730,8 @@ async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 1): Promi
   throw lastError;
 }
 
-const PRIMARY_MODEL = 'gemini-4-hydrogen';
-const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+const PRIMARY_MODEL = (process.env.GEMINI_PRIMARY_MODEL || '').trim() || 'gemini-4-hydrogen';
+const FALLBACK_MODEL = (process.env.GEMINI_FALLBACK_MODEL || '').trim() || 'gemini-3.5-flash-lite';
 
 async function generateContentWithFallback(
   ai: GoogleGenAI,
