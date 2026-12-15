@@ -155,10 +155,10 @@ const PRINCIPLES: PrincipleItem[] = [
     number: '15',
     category: 'Timing & Verification',
     enforcement: 'Enforced in Code',
-    title: 'Automated Semantic Coherence Audit',
-    rule: 'After expansion and link verification, a dedicated semantic audit inspects every phase’s modules, resources, and projects for broken prerequisite closure, omitted planned core mechanisms, or inaccessible enterprise/institutional setups, surgically repairing only failing phases.',
+    title: 'Two-Stage Automated Coherence Audits',
+    rule: 'Before expansion, Stage 1.5 audits the outline graph for prerequisite inversions and missing load-bearing pillars/tools while phases can still be reordered cleanly. After expansion and link verification, Stage 3.6 audits every phase’s modules, resources, and projects and repairs every flagged phase in parallel.',
     whyItMatters:
-      'Catches subtle structural, ordering, and resource-level slips across parallel phase expansions before the roadmap ever reaches the learner.',
+      'Catches global ordering and missing-pillar gaps while the outline is mutable, and repairs every post-expansion defect instead of dropping flagged phases.',
   },
   {
     number: '16',

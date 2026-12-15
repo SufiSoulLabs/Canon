@@ -1227,7 +1227,8 @@ async function repairUrlsWithGroundedSearch(
 async function backfillUnderfilledModuleResources(
   phases: any[],
   roadmapTitle: string,
-  ai?: GoogleGenAI
+  ai?: GoogleGenAI,
+  allPhases: any[] = phases
 ) {
   if (!ai) return;
 
@@ -1243,6 +1244,26 @@ async function backfillUnderfilledModuleResources(
     existingInMod: string[];
   }> = [];
 
+  for (const phase of allPhases) {
+    for (const mod of phase.modules || []) {
+      const list: any[] = Array.isArray(mod.resources) ? mod.resources : [];
+      for (const r of list) {
+        if (
+          r.linkStatus === 'verified' &&
+          typeof r.url === 'string' &&
+          (r.url.startsWith('https://') || r.url.startsWith('http://')) &&
+          !isDisallowedSearchOrRedirectUrl(r.url)
+        ) {
+          const k = normalizeTitleCacheKey(String(r.title || ''));
+          if (k && !existingTitleKeys.has(k)) {
+            existingTitleKeys.add(k);
+            existingTitlesList.push(String(r.title || '').trim());
+          }
+        }
+      }
+    }
+  }
+
   let seq = 1;
   for (const phase of phases) {
     for (const mod of phase.modules || []) {
@@ -1254,13 +1275,6 @@ async function backfillUnderfilledModuleResources(
           (r.url.startsWith('https://') || r.url.startsWith('http://')) &&
           !isDisallowedSearchOrRedirectUrl(r.url)
       );
-      for (const r of verified) {
-        const k = normalizeTitleCacheKey(String(r.title || ''));
-        if (k && !existingTitleKeys.has(k)) {
-          existingTitleKeys.add(k);
-          existingTitlesList.push(String(r.title || '').trim());
-        }
-      }
       const hasNoFree = verified.length > 0 && verified.every((r) => !r.isFree);
       if (verified.length < 2) {
         underfilled.push({
@@ -1292,7 +1306,7 @@ async function backfillUnderfilledModuleResources(
   const exhaustedModels = new Set<string>();
   const candidateModels = [PRIMARY_MODEL, FALLBACK_MODEL];
   const existingUrlKeys = new Set<string>();
-  for (const phase of phases) {
+  for (const phase of allPhases) {
     for (const mod of phase.modules || []) {
       for (const r of mod.resources || []) {
         if (typeof r?.url === 'string' && r.url.trim()) {
@@ -1317,15 +1331,24 @@ async function backfillUnderfilledModuleResources(
         `Use Google Search to find live, authoritative, domain-native replacement learning resources for under-filled modules in the "${roadmapTitle}" curriculum.`,
         'Each resource MUST have a real, currently live exact HTTPS URL (official documentation, university course, open textbook, canonical textbook/publisher page, or seminal paper—NEVER google.com/search, vertexaisearch, or generic homepages).',
         'Prefer genuinely FREE primary resources (official docs, open-access textbooks, university lecture series, standards, or papers). For any module marked [MUST BE FREE], return ONLY a 100% free publicly readable resource (never a paid commercial book).',
+        'CUMULATIVE PREREQUISITE CLOSURE: Every replacement resource MUST be learnable using ONLY the phases listed in TAUGHT_SO_FAR and MUST NOT presuppose or jump ahead to any topic, tool, or framework listed in NOT_YET_TAUGHT.',
         'For any Book resource, scope LENGTH_NOTE to a focused topic slice totaling <=100p.',
         avoidSample ? `DO NOT repeat these already-assigned titles: ${avoidSample}` : '',
         'Return one line per requested candidate in the EXACT pipe-delimited format:',
         'KEY | FORMAT (Book|Documentation|Course|Practice) | TITLE | AUTHOR_OR_SOURCE | LENGTH_NOTE | HOURS (integer) | https://... | WHY_ONE_SENTENCE',
         '',
-        ...batch.map(
-          (item) =>
-            `${item.key} (return ${item.needed + 1} distinct candidates${item.needsFree ? ', MUST BE FREE' : ''}) | Phase ${item.phase.index}: ${item.phase.title} — Module: ${item.mod.title} (${String(item.mod.summary || '').slice(0, 140)})${item.existingInMod.length > 0 ? ` | Already has: ${item.existingInMod.join(', ')}` : ''}`
-        ),
+        ...batch.map((item) => {
+          const pIdx = Number(item.phase.index) || 1;
+          const taughtSoFar = allPhases
+            .filter((p) => (Number(p.index) || 0) <= pIdx)
+            .map((p) => `P${p.index} ${p.title}`)
+            .join(', ');
+          const notYetTaught = allPhases
+            .filter((p) => (Number(p.index) || 0) > pIdx)
+            .map((p) => `P${p.index} ${p.title}`)
+            .join(', ');
+          return `${item.key} (return ${item.needed + 1} distinct candidates${item.needsFree ? ', MUST BE FREE' : ''}) | Phase ${pIdx}: ${item.phase.title} — Module: ${item.mod.title} (${String(item.mod.summary || '').slice(0, 140)})${item.existingInMod.length > 0 ? ` | Already has: ${item.existingInMod.join(', ')}` : ''} | TAUGHT_SO_FAR: ${taughtSoFar}${notYetTaught ? ` | NOT_YET_TAUGHT (DO NOT PRESUPPOSE): ${notYetTaught}` : ''}`;
+        }),
       ]
         .filter(Boolean)
         .join('\n');
@@ -1817,15 +1840,15 @@ async function fetchJsonSafe(url: string, timeoutMs = 3200): Promise<any | null>
 }
 
 // Fast live-grounded landscape pre-pass before Stage 1 (strictly domain-agnostic).
-// Anchors Stage 1 to current-year standards, canonical pillars, practitioner tools, and failure modes
-// so run-to-run variance drops sharply without hardcoding domain lists.
+// Anchors Stage 1 to both the theoretical/academic canon and the current-year practitioner production bar
+// so run-to-run variance and missing core pillars drop sharply without hardcoding domain lists.
 async function fetchFieldLandscapeBrief(ai: GoogleGenAI, profession: string): Promise<string> {
   const currentYear = new Date().getFullYear();
   const prompt = [
     `Use Google Search to produce a crisp, factual ${currentYear} practitioner landscape brief for someone learning to become a genuinely independent "${profession}".`,
-    'Keep it concise (under 320 words total) with exactly 4 short bullet sections:',
-    '1. NON-NEGOTIABLE PILLARS & CORE SUB-DISCIPLINES: 5–8 load-bearing foundational and applied pillars, naming the essential core sub-disciplines within each pillar that an independent practitioner in this exact role cannot skip.',
-    `2. CURRENT STANDARDS & CODES (${currentYear}): Active official standards, specifications, taxonomies, regulatory/safety codes, or benchmarks practitioners rely on today (avoid obsolete versions).`,
+    'Keep it concise (under 450 words total) with exactly 4 dense bullet sections:',
+    '1. ACADEMIC & THEORETICAL CANON (PILLARS & CORE SUB-DISCIPLINES): 6–10 load-bearing foundational and applied pillars, explicitly naming the essential theoretical foundations and core sub-disciplines that rigorous formal curricula require for this exact role.',
+    `2. PRACTITIONER PRODUCTION BAR & STANDARDS (${currentYear}): Mandatory implementation languages, runtimes, official standards, specifications, or benchmarks that working practitioners in this role are expected to command today (avoid obsolete versions).`,
     '3. DURABLE CORE TOOLS & METHODS: Timeless or current-generation primary tools, open standards, and workflows used in real practice (not short-lived hype wrappers).',
     '4. CRITICAL FAILURE MODES & CLASSICAL BRIDGES: Classical first-principles paradigms and real-world failure modes that must not be bypassed.',
     'Write plain, dense bullets with zero fluff or preamble.',
@@ -1840,14 +1863,14 @@ async function fetchFieldLandscapeBrief(ai: GoogleGenAI, profession: string): Pr
             contents: prompt,
             config: {
               tools: [{ googleSearch: {} }],
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
             },
           }),
         1
       );
       const text = (resp.text || '').trim();
       if (text && text.length >= 60) {
-        return text.slice(0, 3200);
+        return text.slice(0, 4200);
       }
     } catch (err: any) {
       console.info(
@@ -2001,17 +2024,87 @@ function normalizeExpandedPhase(roadmapId: string, outline: any, detail: any, pI
   };
 }
 
-// Stage 1: Principal Practitioner Curriculum Architecture (live-grounded landscape + high reasoning)
+// Stage 1.5: Pre-Expansion Outline Audit (catches global phase-ordering & missing-pillar defects while the graph is still mutable)
+async function auditOutlineBeforeExpansion(
+  ai: GoogleGenAI,
+  profession: string,
+  outline: any,
+  landscapeBrief: string
+): Promise<{ issues: Array<{ issueType: string; concreteFix: string }>; usedFallback: boolean }> {
+  const outlineAuditSchema = {
+    type: Type.OBJECT,
+    properties: {
+      issues: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            issueType: {
+              type: Type.STRING,
+              description: 'Either "prerequisite_order" or "missing_core_pillar".',
+            },
+            concreteFix: {
+              type: Type.STRING,
+              description:
+                'One concrete, surgical instruction specifying the exact phase reorder, module move, or missing core pillar/language to add.',
+            },
+          },
+          required: ['issueType', 'concreteFix'],
+        },
+      },
+    },
+    required: ['issues'],
+  };
+
+  try {
+    const prompt = [
+      `Audit this draft curriculum outline for "${profession}" for MATERIAL global structural defects BEFORE full expansion.`,
+      'Do NOT nitpick phrasing or style. Return an issue ONLY if one of these 2 hard global invariants is clearly broken:',
+      '1. prerequisite_order: Cumulative Prerequisite Closure is broken at the phase/module level—a phase, module, tool, or projectDirection in Phase N presupposes a concept, language, framework, or paradigm that is only taught in a later Phase M > N (or omits a required prerequisite phase).',
+      '2. missing_core_pillar: A genuinely load-bearing theoretical foundation, core sub-discipline, or mandatory implementation language/runtime required for independent competence in this exact role (especially one highlighted in the grounded landscape brief below) is completely missing from the outline.',
+      'If the outline has clean prerequisite ordering and covers all load-bearing pillars, return {"issues": []}.',
+      landscapeBrief ? `\nGROUNDED LANDSCAPE BRIEF:\n${landscapeBrief}` : '',
+      '\nDRAFT OUTLINE:',
+      JSON.stringify(outline),
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const resp = await generateContentWithFallback(ai, {
+      contents: prompt,
+      thinkingLevel: ThinkingLevel.MEDIUM,
+      systemInstruction:
+        'You are a strict curriculum architect auditing a draft syllabus graph for prerequisite inversions and missing load-bearing pillars. Return only indisputable structural defects; return an empty list when the outline is sound.',
+      responseSchema: outlineAuditSchema,
+    });
+
+    const parsed = resp.text ? JSON.parse(resp.text) : { issues: [] };
+    const validIssues = (Array.isArray(parsed?.issues) ? parsed.issues : [])
+      .filter((i: any) => String(i?.concreteFix || '').trim().length > 8)
+      .map((i: any) => ({
+        issueType: String(i.issueType || 'prerequisite_order'),
+        concreteFix: String(i.concreteFix).trim(),
+      }));
+
+    return { issues: validIssues, usedFallback: resp.usedFallback };
+  } catch (err) {
+    console.warn('[canon] Stage 1.5 outline audit skipped:', err);
+    return { issues: [], usedFallback: false };
+  }
+}
+
+// Stage 1: Principal Practitioner Curriculum Architecture (live-grounded landscape + high reasoning + Stage 1.5 audit)
 async function draftCurriculumOutline(
   ai: GoogleGenAI,
   params: {
     profession: string;
     previousOutline?: any;
     revisionNote?: string;
+    skipOutlineAudit?: boolean;
     onProgress?: (stageLabel: string) => void;
   }
-) {
-  const { profession, previousOutline, revisionNote, onProgress } = params;
+): Promise<{ outline: any; usedFallback: boolean }> {
+  const { profession, previousOutline, revisionNote, skipOutlineAudit, onProgress } = params;
   const isRevision = Boolean(previousOutline && revisionNote);
 
   let landscapeBrief = '';
@@ -2028,22 +2121,22 @@ async function draftCurriculumOutline(
   const landscapeBlock = landscapeBrief
     ? [
         '',
-        `CURRENT-YEAR FIELD LANDSCAPE BRIEF (LIVE-GROUNDED — ensure every load-bearing pillar, current standard, and classical bridge below is honestly represented where appropriate for "${profession}"):`,
+        `CURRENT-YEAR FIELD LANDSCAPE BRIEF (LIVE-GROUNDED — ensure every load-bearing pillar, core sub-discipline, mandatory language/runtime, current standard, and classical bridge below is honestly represented where appropriate for "${profession}"):`,
         landscapeBrief,
       ].join('\n')
     : '';
 
   const prompt = isRevision
     ? [
-        `Revise the draft mastery curriculum outline for "${profession}" based on the learner's calibration instructions.`,
+        `Revise the draft mastery curriculum outline for "${profession}" based on the calibration instructions below.`,
         '',
         'CURRENT DRAFT OUTLINE:',
         JSON.stringify(previousOutline),
         '',
-        `LEARNER REVISION REQUEST: ${revisionNote}`,
+        `REVISION INSTRUCTIONS: ${revisionNote}`,
         '',
         'REVISION RULES:',
-        '1. Honor the learner’s request precisely (add, deepen, reorder, swap stacks, or skip fundamentals) while preserving clean prerequisite logic and canonical depth across all remaining phases.',
+        '1. Honor every revision instruction precisely (reorder phases, relocate modules, add missing core pillars/languages, deepen, swap stacks, or skip fundamentals as requested) while strictly enforcing Cumulative Prerequisite Closure (no module, tool, or projectDirection in Phase N may presuppose anything taught only in a later Phase M > N) and canonical depth across all remaining phases.',
         '2. Re-number `phaseNumber` sequentially from 1, keep `prerequisitePhaseNumbers` accurate, and update `jobReadyAfterPhase` and `projectSpine` to match the revised phases.',
         '3. Keep 2 to 4 concrete modules per phase (typically 3; use 2 only for naturally tight bridge/applied phases; one cohesive discipline per phase), compute `baselineHours` bottom-up (~45–75h per deep module, ~25–45h per lighter applied module—never MOOC-brochure underestimates), and use current-generation tools/standards only.',
       ]
@@ -2079,7 +2172,40 @@ async function draftCurriculumOutline(
   if (normalized.phases.length === 0) {
     throw new Error('Could not design curriculum phases. Please try again.');
   }
-  return { outline: normalized, usedFallback: archResp.usedFallback };
+
+  let anyFallback = archResp.usedFallback;
+
+  // Stage 1.5: Audit fresh outlines for cross-phase ordering & missing pillars while the graph is still reorderable
+  if (!isRevision && !skipOutlineAudit) {
+    onProgress?.('Auditing outline prerequisite order & core coverage...');
+    const audit = await auditOutlineBeforeExpansion(ai, profession, normalized, landscapeBrief);
+    if (audit.usedFallback) anyFallback = true;
+    if (audit.issues.length > 0) {
+      onProgress?.(
+        `Refining outline to resolve ${audit.issues.length} structural issue${audit.issues.length > 1 ? 's' : ''}...`
+      );
+      const repairInstructions = audit.issues
+        .map((issue, idx) => `${idx + 1}. [${issue.issueType}] ${issue.concreteFix}`)
+        .join('\n');
+      try {
+        const repaired = await draftCurriculumOutline(ai, {
+          profession,
+          previousOutline: normalized,
+          revisionNote: `Fix ALL structural audit defects below cleanly (reorder phases, move modules, or add missing core pillars as needed while keeping all other strong phases intact):\n${repairInstructions}`,
+          skipOutlineAudit: true,
+          onProgress,
+        });
+        return {
+          outline: repaired.outline,
+          usedFallback: anyFallback || repaired.usedFallback,
+        };
+      } catch (err) {
+        console.warn('[canon] Stage 1.5 outline auto-repair failed; keeping initial outline:', err);
+      }
+    }
+  }
+
+  return { outline: normalized, usedFallback: anyFallback };
 }
 
 // Stage 2: Staggered Batched Technical, Resource & Project Expansion + Live URL & Book Verification
@@ -2154,9 +2280,32 @@ async function expandCurriculumOutline(
 
   const expandBatch = async (batchOutlines: any[], extraContextBlock = '') => {
     const requestedNums = batchOutlines.map((o) => o.phaseNumber).join(', ');
+    const maxBatchPhase = Math.max(...batchOutlines.map((o) => Number(o.phaseNumber) || 1));
+    const taughtPhasesSummary = outlines
+      .filter((p) => p.phaseNumber <= maxBatchPhase)
+      .map((p) => `- Phase ${p.phaseNumber}: ${p.title} (${(p.plannedModules || []).map((m: any) => m.title).join(', ')})`)
+      .join('\n');
+    const futurePhasesSummary = outlines
+      .filter((p) => p.phaseNumber > maxBatchPhase)
+      .map((p) => `- Phase ${p.phaseNumber}: ${p.title} (${(p.plannedModules || []).map((m: any) => m.title).join(', ')})`)
+      .join('\n');
+    const cumulativeFenceBlock = [
+      '',
+      'CUMULATIVE PREREQUISITE BOUNDARY FOR THIS BATCH (STRICTLY ENFORCED):',
+      'For each Phase N in this batch, the learner knows ONLY Phases 1..N (NOT any later Phase M > N, including a later phase inside this same batch).',
+      `TAUGHT THROUGH PHASE ${maxBatchPhase}:`,
+      taughtPhasesSummary,
+      futurePhasesSummary
+        ? `NOT YET TAUGHT (PHASES > ${maxBatchPhase} — STRICTLY FORBIDDEN to presuppose or cite in topics, assigned resources, or projects):\n${futurePhasesSummary}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
     const batchPrompt = [
       `Expand Phases [${requestedNums}] (out of ${outlines.length} total phases) for the "${roadmapTitle}" mastery roadmap.`,
       fullRoadmapPlanContext,
+      cumulativeFenceBlock,
       extraContextBlock,
       '',
       `PHASES TO EXPAND IN THIS BATCH (return every phaseNumber [${requestedNums}] and expand every plannedModule in exact order without dropping or merging any module):`,
@@ -2164,7 +2313,7 @@ async function expandCurriculumOutline(
       '',
       'EXPANSION PRINCIPLES:',
       '1. Intuition-First Topics (5 to 7 per module) & Misconception Trap: Order each module’s topics from motivating problem & visual/physical/causal mental model → concrete mechanism on real examples → formal notation, rules, or edge cases. Explicitly cover every mechanism in Stage 1 `coreScope`. In `misconceptionTrap`, name the single most common false mental model learners hold and the concrete reality or counter-example that fixes it.',
-      '2. Canonical, Intuition-Building Resources (default 2 sharp complementary resources per module; add a 3rd only when genuinely essential): Prioritize visual, geometric, worked-example, and master-teacher works over dry reference manuals or theorem-first treatises (pair 1 intuition/primary resource with 1 practical/reference resource). Include at least ONE genuinely free primary resource (`isFree: true`: official docs, open-access textbook, university course, open standard/RFC, or seminal paper) in every module; paid classics are welcome alongside when marked `isFree: false`. Every assigned resource must satisfy **Cumulative Prerequisite Closure**—genuinely readable and executable using ONLY Phases 1..N (never presupposing untaught frameworks, later-phase tools, or graduate/PhD maturity in early phases). Scale resource depth smoothly with phase maturity: start with visual, concrete primers and worked-example courses in early phases, step into practitioner-friendly intermediate texts and labs in middle phases, and finish with authoritative specs, production handbooks, RFCs, or landmark papers—whichever best fits the module’s real craft, always favoring authors who explain *why*. Pair timeless foundational works with current open standards and official docs—never ephemeral wrapper tutorials, vendor blogs, off-domain books, vague/invented titles, or superseded versions, and prefer exact canonical URLs over generic org homepages. For every `Book`, assign a focused topic/section slice totaling <=100 pages in `lengthNote` (prefer topic/section scopes like "Sections on Core Mechanics & Failure Modes (<=100p)" over guessing edition-dependent chapter numbers; use explicit chapter numbers only for fixed open specs or universally fixed online texts; never assign >100p in one resource).',
+      '2. Canonical, Intuition-Building Resources (default 2 sharp complementary resources per module; add a 3rd only when genuinely essential): Prioritize visual, geometric, worked-example, and master-teacher works over dry reference manuals or theorem-first treatises (pair 1 intuition/primary resource with 1 practical/reference resource). Include at least ONE genuinely free primary resource (`isFree: true`: official docs, open-access textbook, university course, open standard/RFC, or seminal paper) in every module; paid classics are welcome alongside when marked `isFree: false`. Every assigned resource must satisfy **Cumulative Prerequisite Closure**—genuinely readable and executable using ONLY Phases 1..N (never presupposing untaught frameworks, later-phase tools, papers/topics taught in Phases M > N, or graduate/PhD maturity in early phases). Scale resource depth smoothly with phase maturity: start with visual, concrete primers and worked-example courses in early phases, step into practitioner-friendly intermediate texts and labs in middle phases, and finish with authoritative specs, production handbooks, RFCs, or landmark papers—whichever best fits the module’s real craft, always favoring authors who explain *why*. Pair timeless foundational works with current open standards and official docs—never ephemeral wrapper tutorials, vendor blogs, off-domain books, vague/invented titles, or superseded versions, and prefer exact canonical URLs over generic org homepages. For every `Book`, assign a focused topic/section slice totaling <=100 pages in `lengthNote` (prefer topic/section scopes like "Sections on Core Mechanics & Failure Modes (<=100p)" over guessing edition-dependent chapter numbers; use explicit chapter numbers only for fixed open specs or universally fixed online texts; never assign >100p in one resource).',
       '3. Honest Active-Mastery Hours: Estimate `estimatedHours` honestly for genuine active mastery (reading/watching + notes + worked exercises/labs, never passive skimming). Size each resource to its real scope—a concise seminal paper, focused official spec, or short interactive guide may genuinely take 3–8h, a dense <=100p technical book slice 10–20h, a focused course subset or lab track 10–30h, and a full university course + labs 30–65h—never artificially shrink a heavy course/textbook or artificially pad a concise spec.',
       '4. Longitudinal Solo-Accessible Projects (1 to 2 per phase, starting Phase 1, 4 to 5 concrete deliverables each): Anchor projects directly to the locked `projectSpine` artifact names and phase evolution contracts so later phases visibly harden, instrument, or extend earlier builds. Keep every project independently executable solo with accessible personal setups (specify open/free-tier tools, compact representative samples, or realistic local/simulated fallbacks instead of expensive enterprise infrastructure, restricted facilities, or paid institutional suites). Enforce **Cumulative Prerequisite Closure**: every required tool, language, framework, standard, or deliverable must be explicitly taught in Phases 1..N.',
       '5. Transferable Readiness Criteria (3 to 4 per phase): Write concrete, falsifiable capabilities escalating from foundational intuition in early phases to end-to-end synthesis, root-cause diagnosis, and cross-context transfer in later phases.',
@@ -2362,11 +2511,11 @@ function deduplicateRoadmapUrlsPostRepair(phases: any[]) {
   }
 }
 
-// Stage 3.6: Fast Semantic Audit Gate + Targeted Auto-Repair (max 2 high-severity failing phases).
+// Stage 3.6: Semantic Audit Gate + Parallel Auto-Repair (repairs EVERY flagged phase in parallel).
 // Checks domain-agnostic curriculum invariants that URL checks alone cannot see:
-// (1) untaught project prerequisites, (2) missing Stage 1 coreScope coverage,
-// (3) inaccessible enterprise/heavy-hardware assumptions without solo-local fallback,
-// (4) modules with zero free primary resources.
+// (1) Cumulative Prerequisite Closure across modules, resources, and projects,
+// (2) missing Stage 1 coreScope coverage,
+// (3) inaccessible enterprise/institutional setups without solo-accessible fallback.
 async function auditAndRepairExpandedRoadmap(
   ai: GoogleGenAI,
   roadmapId: string,
@@ -2385,7 +2534,6 @@ async function auditAndRepairExpandedRoadmap(
           type: Type.OBJECT,
           properties: {
             phaseNumber: { type: Type.INTEGER },
-            severity: { type: Type.STRING, description: 'Either "high" or "medium".' },
             issueType: {
               type: Type.STRING,
               description:
@@ -2394,10 +2542,10 @@ async function auditAndRepairExpandedRoadmap(
             concreteFixInstruction: {
               type: Type.STRING,
               description:
-                'One concrete, surgical sentence specifying exactly what to fix in this phase.',
+                'One concrete, surgical sentence specifying exactly what to replace, remove, or add in this phase.',
             },
           },
-          required: ['phaseNumber', 'severity', 'issueType', 'concreteFixInstruction'],
+          required: ['phaseNumber', 'issueType', 'concreteFixInstruction'],
         },
       },
     },
@@ -2417,7 +2565,12 @@ async function auditAndRepairExpandedRoadmap(
         expandedModules: (phase.modules || []).map((m: any) => ({
           title: m.title,
           topics: (m.topics || []).map((t: any) => t.label),
-          resources: (m.resources || []).map((r: any) => `[${r.format}] ${r.title}`),
+          resources: (m.resources || []).map((r: any) => ({
+            format: r.format,
+            title: r.title,
+            lengthNote: r.lengthNote || '',
+            why: String(r.whyThisResource || '').slice(0, 140),
+          })),
         })),
         projects: (phase.projects || []).map((p: any) => ({
           title: p.title,
@@ -2428,12 +2581,12 @@ async function auditAndRepairExpandedRoadmap(
     });
 
     const auditPrompt = [
-      `Audit the expanded "${outline.title}" curriculum for MATERIAL, HIGH-SEVERITY structural defects ONLY.`,
-      'Do NOT nitpick phrasing or style. Flag an issue as severity "high" ONLY if one of these 3 hard structural invariants is clearly broken:',
-      '1. untaught_prerequisite: Cumulative Prerequisite Closure is violated—a module, assigned resource, or project in Phase N presupposes a specific tool, framework, concept, or level of formal/domain maturity that has NOT been taught in Phases 1..N.',
+      `Audit the expanded "${outline.title}" curriculum for MATERIAL structural defects ONLY.`,
+      'Do NOT nitpick phrasing or style. Return an issue ONLY if one of these 3 hard structural invariants is clearly broken—every returned issue will be auto-repaired:',
+      '1. untaught_prerequisite: Cumulative Prerequisite Closure is violated—a module, assigned resource (title, scope, or premise), or project in Phase N presupposes a specific tool, framework, topic, or level of formal/domain maturity that has NOT been taught in Phases 1..N (including any resource or topic that depends on a later Phase M > N).',
       '2. missing_core_scope: A major mechanism explicitly promised in plannedCoreScopes was completely omitted from that phase’s expandedModules topics.',
       '3. inaccessible_setup: A project requires expensive enterprise infrastructure, specialized institutional facilities/equipment, or paid-only suites with NO solo-accessible personal, open-source, or simulated fallback.',
-      'If no material high-severity defect exists, return {"issues": []}.',
+      'If no material structural defect exists, return {"issues": []}.',
       '',
       'CURRICULUM DIGEST:',
       JSON.stringify(digest),
@@ -2441,40 +2594,39 @@ async function auditAndRepairExpandedRoadmap(
 
     const auditResp = await generateContentWithFallback(ai, {
       contents: auditPrompt,
-      thinkingLevel: ThinkingLevel.LOW,
+      thinkingLevel: ThinkingLevel.MEDIUM,
       systemInstruction:
-        'You are a strict, pragmatic curriculum quality auditor. Return only concrete, indisputable high-severity structural defects; return an empty list when the curriculum is already sound.',
+        'You are a strict, pragmatic curriculum quality auditor. Return only concrete, indisputable structural defects; return an empty list when the curriculum is already sound.',
       responseSchema: auditSchema,
     });
 
     const parsedAudit = auditResp.text ? JSON.parse(auditResp.text) : { issues: [] };
-    const highIssues: Array<{
+    const validIssues: Array<{
       phaseNumber: number;
       issueType: string;
       concreteFixInstruction: string;
     }> = (Array.isArray(parsedAudit?.issues) ? parsedAudit.issues : []).filter(
       (i: any) =>
-        String(i?.severity || '').toLowerCase() === 'high' &&
         Number.isInteger(Number(i?.phaseNumber)) &&
         Number(i.phaseNumber) >= 1 &&
         Number(i.phaseNumber) <= expandedPhases.length &&
         String(i?.concreteFixInstruction || '').trim().length > 8
     );
 
-    if (highIssues.length === 0) {
+    if (validIssues.length === 0) {
       return fallbackPhases;
     }
 
-    // Group defects by phase and repair at most 2 highest-impact failing phases to keep latency bounded
+    // Group defects by phase and repair EVERY flagged phase in parallel
     const fixesByPhase = new Map<number, string[]>();
-    for (const issue of highIssues) {
+    for (const issue of validIssues) {
       const pNum = Number(issue.phaseNumber);
       const list = fixesByPhase.get(pNum) || [];
       list.push(`[${issue.issueType}] ${issue.concreteFixInstruction.trim()}`);
       fixesByPhase.set(pNum, list);
     }
 
-    const targetPhaseNumbers = Array.from(fixesByPhase.keys()).slice(0, 2);
+    const targetPhaseNumbers = Array.from(fixesByPhase.keys());
     onProgress?.(
       `Refining ${targetPhaseNumbers.length} phase${targetPhaseNumbers.length > 1 ? 's' : ''} flagged by curriculum audit...`
     );
@@ -2489,9 +2641,25 @@ async function auditAndRepairExpandedRoadmap(
         const fixList = fixesByPhase.get(pNum) || [];
         if (!currentPhase || !phaseOutline || fixList.length === 0) return;
 
+        const taughtThrough = expandedPhases
+          .filter((p) => p.index <= pNum)
+          .map((p) => `- Phase ${p.index}: ${p.title}`)
+          .join('\n');
+        const notYetTaught = expandedPhases
+          .filter((p) => p.index > pNum)
+          .map((p) => `- Phase ${p.index}: ${p.title}`)
+          .join('\n');
+
         const repairPrompt = [
-          `Surgically repair Phase ${pNum} ("${currentPhase.title}") of the "${outline.title}" mastery roadmap to resolve the exact audit defects below while keeping everything else strong.`,
+          `Surgically repair Phase ${pNum} ("${currentPhase.title}") of the "${outline.title}" mastery roadmap to eliminate EVERY audit defect below while keeping all sound parts intact.`,
           fullRoadmapPlanContext,
+          '',
+          `CUMULATIVE PREREQUISITE BOUNDARY FOR PHASE ${pNum} (STRICTLY ENFORCED):`,
+          `TAUGHT IN PHASES 1..${pNum}:`,
+          taughtThrough,
+          notYetTaught
+            ? `NOT YET TAUGHT (PHASES ${pNum + 1}..${expandedPhases.length} — STRICTLY FORBIDDEN to presuppose or cite in topics, resources, or projects):\n${notYetTaught}`
+            : '',
           '',
           'PHASE OUTLINE CONTRACT:',
           JSON.stringify(phaseOutline),
@@ -2506,27 +2674,31 @@ async function auditAndRepairExpandedRoadmap(
               resources: (m.resources || []).map((r: any) => ({
                 title: r.title,
                 format: r.format,
+                lengthNote: r.lengthNote || '',
                 isFree: r.isFree,
                 url: r.url,
+                whyThisResource: r.whyThisResource || '',
               })),
             })),
             projects: currentPhase.projects,
           }),
           '',
-          'AUDIT DEFECTS TO FIX (MANDATORY):',
+          'AUDIT DEFECTS TO FIX (MANDATORY — these override any conflicting detail in the outline or current draft):',
           ...fixList.map((f, i) => `${i + 1}. ${f}`),
           '',
           'Return the complete repaired entry for phaseNumber ' +
             pNum +
-            ' with 5–7 intuition-first topics and 2–3 verified canonical resources per module (at least 1 genuinely free primary resource per module, <=100p book slices), solo-local projects with zero untaught prerequisites, and 3–4 testable competenceGate criteria.',
-        ].join('\n');
+            ' with 5–7 intuition-first topics and 2–3 verified canonical resources per module (at least 1 genuinely free primary resource per module, <=100p book slices, zero forward-leaking resources from later phases), solo-accessible projects with zero untaught prerequisites, and 3–4 testable competenceGate criteria.',
+        ]
+          .filter(Boolean)
+          .join('\n');
 
         try {
           const repairResp = await generateContentWithFallback(ai, {
             contents: repairPrompt,
             thinkingLevel: ThinkingLevel.MEDIUM,
             systemInstruction:
-              'You are a principal practitioner fixing concrete structural curriculum defects cleanly without losing depth, intuition-first ordering, free primary resource accessibility, or solo-local feasibility.',
+              'You are a principal practitioner fixing concrete structural curriculum defects cleanly without losing depth, intuition-first ordering, free primary resource accessibility, Cumulative Prerequisite Closure, or solo-accessible feasibility.',
             responseSchema: phaseExpansionBatchSchema,
           });
           if (repairResp.usedFallback) {
@@ -2556,11 +2728,11 @@ async function auditAndRepairExpandedRoadmap(
     if (repairedSubPhases.length > 0) {
       const onlyRepaired = repairedSubPhases.map((r) => r.phase);
       await verifyPhaseResourcesInParallel(onlyRepaired, ai);
-      deduplicateRoadmapUrlsPostRepair(onlyRepaired);
-      await backfillUnderfilledModuleResources(onlyRepaired, outline.title, ai);
       for (const { idx, phase } of repairedSubPhases) {
         expandedPhases[idx] = phase;
       }
+      deduplicateRoadmapUrlsPostRepair(expandedPhases);
+      await backfillUnderfilledModuleResources(onlyRepaired, outline.title, ai, expandedPhases);
       deduplicateRoadmapUrlsPostRepair(expandedPhases);
     }
   } catch (err) {
