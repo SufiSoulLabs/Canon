@@ -314,7 +314,7 @@ export function GateExaminerModal({
               role="note"
               className="px-3.5 py-2 bg-amber-50/70 border border-amber-200 rounded-md text-xs text-amber-950"
             >
-              Primary model hit API quota — this evaluation used the lighter fallback model (<span className="font-mono">gemini-3.1-flash-lite</span>).
+              Primary model hit API quota — this evaluation used the lighter fallback model (<span className="font-mono">gemini-3.5-flash-lite</span>).
             </div>
           )}
 
