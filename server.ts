@@ -467,16 +467,16 @@ const gateGradeResponseSchema = {
           type: Type.ARRAY,
           items: { type: Type.STRING },
           description:
-            'Concrete bugs, edge-case failures, security/reliability holes, or anti-patterns spotted directly in the artifact.',
+            'Concrete defects, edge-case failures, risk/reliability holes, or structural anti-patterns spotted directly in the artifact.',
         },
         strongPatterns: {
           type: Type.ARRAY,
           items: { type: Type.STRING },
-          description: '1-3 genuinely sound engineering or domain decisions visible in the artifact.',
+          description: '1-3 genuinely sound craft or domain decisions visible in the artifact.',
         },
         nextRefactor: {
           type: Type.STRING,
-          description: 'The single highest-leverage fix or refactor to apply next.',
+          description: 'The single highest-leverage fix or revision to apply next.',
         },
       },
       required: ['verdict', 'summary', 'criticalFlaws', 'strongPatterns', 'nextRefactor'],
@@ -1094,7 +1094,7 @@ async function tryDeterministicUrlRecovery(resItem: any): Promise<string | null>
   }
 
   // 2. MIT OCW official course API
-  if (/\bmit\b|18\.06|18\.02|6\.824|6\.006|6\.034|6\.s/i.test(`${combined} ${origUrl}`)) {
+  if (/\bmit\b|ocw\.mit\.edu|opencourseware/i.test(`${combined} ${origUrl}`)) {
     const mitUrl = await resolveMitOcwUrl(title);
     if (mitUrl && (await verifyHttpUrlLive(mitUrl))) return mitUrl;
   }
@@ -1105,14 +1105,14 @@ async function tryDeterministicUrlRecovery(resItem: any): Promise<string | null>
     if (bookUrl && (await verifyHttpUrlLive(bookUrl))) return bookUrl;
   }
 
-  // 4. ArXiv exact title lookup (ONLY for research papers — never official docs, OWASP standards, or books)
+  // 4. ArXiv exact title lookup (ONLY for scholarly papers — never official docs, standards, or books)
   const looksLikeDocOrStandard =
-    /\b(documentation|docs|owasp|top 10|rfc|tutorial|reference manual|official guide|handbook)\b/i.test(
+    /\b(documentation|docs|standard|specification|spec|framework|rfc|guide|tutorial|reference manual|handbook|code of practice)\b/i.test(
       combined
     );
   const looksLikeResearchPaper =
     origUrl.includes('arxiv.org') ||
-    /\b(et al\.?|paper|arxiv|neurips|icml|iclr|acl|cvpr|emnlp|preprint)\b/i.test(combined) ||
+    /\b(et al\.?|paper|preprint|arxiv|journal|proceedings|working paper)\b/i.test(combined) ||
     /^[A-Z][a-z]+ [A-Z][a-z]+,\s*[A-Z][a-z]+ [A-Z][a-z]+/.test(author);
 
   if (format !== 'Book' && !looksLikeDocOrStandard && looksLikeResearchPaper) {
@@ -1823,8 +1823,8 @@ async function fetchFieldLandscapeBrief(ai: GoogleGenAI, profession: string): Pr
   const currentYear = new Date().getFullYear();
   const prompt = [
     `Use Google Search to produce a crisp, factual ${currentYear} practitioner landscape brief for someone learning to become a genuinely independent "${profession}".`,
-    'Keep it concise (under 240 words total) with exactly 4 short bullet sections:',
-    '1. NON-NEGOTIABLE PILLARS: 5–8 load-bearing foundational and applied disciplines that an independent practitioner in this exact role cannot skip.',
+    'Keep it concise (under 320 words total) with exactly 4 short bullet sections:',
+    '1. NON-NEGOTIABLE PILLARS & CORE SUB-DISCIPLINES: 5–8 load-bearing foundational and applied pillars, naming the essential core sub-disciplines within each pillar that an independent practitioner in this exact role cannot skip.',
     `2. CURRENT STANDARDS & CODES (${currentYear}): Active official standards, specifications, taxonomies, regulatory/safety codes, or benchmarks practitioners rely on today (avoid obsolete versions).`,
     '3. DURABLE CORE TOOLS & METHODS: Timeless or current-generation primary tools, open standards, and workflows used in real practice (not short-lived hype wrappers).',
     '4. CRITICAL FAILURE MODES & CLASSICAL BRIDGES: Classical first-principles paradigms and real-world failure modes that must not be bypassed.',
@@ -1847,7 +1847,7 @@ async function fetchFieldLandscapeBrief(ai: GoogleGenAI, profession: string): Pr
       );
       const text = (resp.text || '').trim();
       if (text && text.length >= 60) {
-        return text.slice(0, 2400);
+        return text.slice(0, 3200);
       }
     } catch (err: any) {
       console.info(
@@ -2054,9 +2054,9 @@ async function draftCurriculumOutline(
         landscapeBlock,
         '',
         'CURRICULUM PRINCIPLES:',
-        '1. Intuition Before Formalism & Unhurried Foundations (~40%–50% of roadmap): Assume genuine zero prior background. Sequence early phases so learners grasp *why* each concept exists, the real-world problem it solves, and its visual, physical, or causal mental model before layering on formal notation, equations, or dense specifications. Never cram two distinct foundational disciplines into one phase—neither in Phase 1 nor in subsequent foundational phases—and never drop beginners into senior/graduate internals or symbol-heavy formalism early. Keep supporting math/theory cohesive rather than over-fragmenting it into 3+ standalone academic phases at the expense of core craft. Never bypass a field’s classical/first-principles paradigm or merge it into the same phase as modern complex architectures—give each its own dedicated phase when both are load-bearing prerequisites.',
-        '2. 5-Year Durability (Timeless Concepts, Current Vehicles), Solo-Local Defaults & Locked `projectSpine`: Every phase and module must teach durable first-principles mechanisms that will still matter in 5–10 years, practiced through today’s canonical open standards and mainstream OSS tools. Never dedicate a phase or module to a fleeting wrapper library or vendor hype cycle—whenever a modern tool is used, teach the underlying mechanism so the learner can swap tools effortlessly. Pair every phase (including foundational ones) with approachable hands-on projects runnable by a solo learner on standard consumer hardware (laptop/local setup, open-source/free tools, compact local models/datasets, or accessible free-tier/simulated fallbacks for compute-heavy or enterprise-scale workflows; never require paid cloud clusters, expensive enterprise SaaS, or multi-person teams). Define 1–2 concrete named anchor artifacts in `projectSpine` with explicit `"Phase N: ..."` evolution milestones so later phases harden, instrument, and extend earlier builds cleanly.',
-        '3. Four Pre-Finalization Invariants (audit silently before answering): (a) early foundational phases give a complete beginner unhurried clarity so higher-level concepts click effortlessly; (b) **No Skipped Bridge Layers & Core-Pillar Completeness**: across every `Phase N → Phase N+1` transition, no intermediate foundational or classical paradigm is bypassed or squeezed into 1–2 rushed modules inside an advanced phase, and every core capability an independent practitioner relies on is covered; (c) **Build-Before-Defend**: never include a security, governance, compliance, audit, or failure-mode module for a capability unless an earlier or current module explicitly teaches how to design and build that capability first; (d) **Zero Untaught Prerequisites**: never mention a tool, language, framework, interface layer, or deliverable in `projectDirection` unless it is explicitly taught in an earlier or current module.',
+        '1. Intuition Before Formalism & Unhurried Foundations (~40%–50% of roadmap): Assume genuine zero prior background. Sequence early phases so learners grasp *why* each concept exists, the real-world problem it solves, and its visual, physical, or causal mental model before layering on formal notation, equations, or dense specifications—Intuition Before Formalism builds intuition *toward* full formal rigor, never *instead of* it. Never skip, compress, or water down any load-bearing theoretical or formal foundation; give each dedicated, unhurried foundational coverage proportional to what independent mastery in that discipline genuinely requires. Never cram two distinct foundational disciplines into one phase—neither in Phase 1 nor in subsequent foundational phases—and never drop beginners into premature senior/graduate formality before the underlying intuition is built. Never bypass a field’s classical/first-principles paradigm or merge it into the same phase as modern complex architectures—give each its own dedicated phase when both are load-bearing prerequisites.',
+        '2. 5-Year Durability (Timeless Concepts, Current Vehicles), Solo-Accessible Defaults & Locked `projectSpine`: Every phase and module must teach durable first-principles mechanisms that will still matter in 5–10 years, practiced through today’s canonical open standards and mainstream tools. Never dedicate a phase or module to a fleeting wrapper or vendor hype cycle—whenever a modern tool is used, teach the underlying mechanism so the learner can swap tools effortlessly. Pair every phase (including foundational ones) with approachable hands-on projects executable independently by a solo learner using standard personal equipment, open/free-tier tools, compact representative sample inputs, or accessible simulated fallbacks for industrial-scale, compute-heavy, or restricted workflows (never require expensive enterprise infrastructure, specialized institutional labs, or multi-person teams). Define 1–2 concrete named anchor artifacts in `projectSpine` with explicit `"Phase N: ..."` evolution milestones so later phases harden, instrument, and extend earlier builds cleanly.',
+        '3. Four Pre-Finalization Invariants (audit silently before answering): (a) early foundational phases give a complete beginner unhurried clarity so higher-level concepts click effortlessly; (b) **No Skipped Bridge Layers & Core-Pillar Completeness**: across every `Phase N → Phase N+1` transition, no intermediate foundational or classical paradigm is bypassed or squeezed into 1–2 rushed modules inside an advanced phase, and every core capability and sub-discipline an independent practitioner relies on is covered; (c) **Build-Before-Critique**: never include an auditing, governance, compliance, hardening, or failure-analysis module for a system or capability unless an earlier or current module explicitly teaches how to design, build, or operate that capability first; (d) **Cumulative Prerequisite Closure**: at every Phase N, the learner knows ONLY Phases 1..N-1—every module, tool, standard, and `projectDirection` in Phase N must be learnable and executable with ONLY that cumulative background, never presupposing a concept, framework, or level of maturity that is untaught or deferred to a later Phase M > N.',
         '4. Pure Bottom-Up Sizing, One Discipline Per Phase & `jobReadyAfterPhase`: Trace the real-world independent practitioner bar back to zero. Scope each phase to at most ONE cohesive discipline/craft layer of 2 to 4 concrete modules (typically 3–4 full modules for genuine-zero foundational phases so beginners build rock-solid command; use 2 only for naturally tight bridge or specialized applied phases, never to cut corners on a major discipline) at the profession’s real abstraction level—never compress two distinct core paradigms into one phase. Compute `baselineHours` strictly bottom-up with no preset roadmap cap: price each deep module at ~45–75h (~45%–55% active study, ~45%–55% hands-on building, debugging, and capability evaluation) and lighter applied modules at ~25–45h—never lowball dense 3–4 module phases to 80–120h. Set `jobReadyAfterPhase` at the realistic entry-to-mid-level hireable milestone (~60%–70% of phases), reserving advanced specialization, production-scale operations, and senior/principal governance or architecture for phases after it.',
         '5. Clean Prerequisite DAG: Declare exact `prerequisitePhaseNumbers` for every phase (`[]` for Phase 1) so knowledge compounds cleanly.',
       ]
@@ -2164,9 +2164,9 @@ async function expandCurriculumOutline(
       '',
       'EXPANSION PRINCIPLES:',
       '1. Intuition-First Topics (5 to 7 per module) & Misconception Trap: Order each module’s topics from motivating problem & visual/physical/causal mental model → concrete mechanism on real examples → formal notation, rules, or edge cases. Explicitly cover every mechanism in Stage 1 `coreScope`. In `misconceptionTrap`, name the single most common false mental model learners hold and the concrete reality or counter-example that fixes it.',
-      '2. Canonical, Intuition-Building Resources (default 2 sharp complementary resources per module; add a 3rd only when genuinely essential): Prioritize visual, geometric, worked-example, and master-teacher works over dry reference manuals or theorem-first treatises (pair 1 intuition/primary resource with 1 practical/reference resource). Include at least ONE genuinely free primary resource (`isFree: true`: official docs, open-access textbook, university course, open standard/RFC, or seminal paper) in every module; paid classics are welcome alongside when marked `isFree: false`. Scale resource depth smoothly with phase maturity: start with visual, concrete primers and worked-example courses in early phases, step into practitioner-friendly intermediate texts and labs in middle phases (never jumping straight from intro primers to dense graduate/PhD treatises), and finish with authoritative specs, production handbooks, RFCs, or landmark papers—whichever best fits the module’s real craft, always favoring authors who explain *why*. Pair timeless foundational works with current open standards and official docs—never ephemeral wrapper tutorials, vendor blogs, off-domain books, vague/invented titles, or superseded versions, and prefer exact canonical URLs over generic org homepages. For every `Book`, assign a focused topic/section slice totaling <=100 pages in `lengthNote` (prefer topic/section scopes like "Sections on Core Mechanics & Failure Modes (<=100p)" over guessing edition-dependent chapter numbers; use explicit chapter numbers only for fixed open specs or universally fixed online texts; never assign >100p in one resource).',
+      '2. Canonical, Intuition-Building Resources (default 2 sharp complementary resources per module; add a 3rd only when genuinely essential): Prioritize visual, geometric, worked-example, and master-teacher works over dry reference manuals or theorem-first treatises (pair 1 intuition/primary resource with 1 practical/reference resource). Include at least ONE genuinely free primary resource (`isFree: true`: official docs, open-access textbook, university course, open standard/RFC, or seminal paper) in every module; paid classics are welcome alongside when marked `isFree: false`. Every assigned resource must satisfy **Cumulative Prerequisite Closure**—genuinely readable and executable using ONLY Phases 1..N (never presupposing untaught frameworks, later-phase tools, or graduate/PhD maturity in early phases). Scale resource depth smoothly with phase maturity: start with visual, concrete primers and worked-example courses in early phases, step into practitioner-friendly intermediate texts and labs in middle phases, and finish with authoritative specs, production handbooks, RFCs, or landmark papers—whichever best fits the module’s real craft, always favoring authors who explain *why*. Pair timeless foundational works with current open standards and official docs—never ephemeral wrapper tutorials, vendor blogs, off-domain books, vague/invented titles, or superseded versions, and prefer exact canonical URLs over generic org homepages. For every `Book`, assign a focused topic/section slice totaling <=100 pages in `lengthNote` (prefer topic/section scopes like "Sections on Core Mechanics & Failure Modes (<=100p)" over guessing edition-dependent chapter numbers; use explicit chapter numbers only for fixed open specs or universally fixed online texts; never assign >100p in one resource).',
       '3. Honest Active-Mastery Hours: Estimate `estimatedHours` honestly for genuine active mastery (reading/watching + notes + worked exercises/labs, never passive skimming). Size each resource to its real scope—a concise seminal paper, focused official spec, or short interactive guide may genuinely take 3–8h, a dense <=100p technical book slice 10–20h, a focused course subset or lab track 10–30h, and a full university course + labs 30–65h—never artificially shrink a heavy course/textbook or artificially pad a concise spec.',
-      '4. Longitudinal Solo-Local Projects (1 to 2 per phase, starting Phase 1, 4 to 5 concrete deliverables each): Anchor projects directly to the locked `projectSpine` artifact names and phase evolution contracts so later phases visibly harden, instrument, or extend earlier builds. Keep every project runnable solo on consumer hardware (specify compact local models, representative sample datasets, local containers/emulators, or free-tier notebook fallbacks instead of enterprise clusters or paid SaaS). Zero untaught prerequisites: every required tool, language, framework, standard, or deliverable must be explicitly taught in this or an earlier phase.',
+      '4. Longitudinal Solo-Accessible Projects (1 to 2 per phase, starting Phase 1, 4 to 5 concrete deliverables each): Anchor projects directly to the locked `projectSpine` artifact names and phase evolution contracts so later phases visibly harden, instrument, or extend earlier builds. Keep every project independently executable solo with accessible personal setups (specify open/free-tier tools, compact representative samples, or realistic local/simulated fallbacks instead of expensive enterprise infrastructure, restricted facilities, or paid institutional suites). Enforce **Cumulative Prerequisite Closure**: every required tool, language, framework, standard, or deliverable must be explicitly taught in Phases 1..N.',
       '5. Transferable Readiness Criteria (3 to 4 per phase): Write concrete, falsifiable capabilities escalating from foundational intuition in early phases to end-to-end synthesis, root-cause diagnosis, and cross-context transfer in later phases.',
     ]
       .filter(Boolean)
@@ -2417,6 +2417,7 @@ async function auditAndRepairExpandedRoadmap(
         expandedModules: (phase.modules || []).map((m: any) => ({
           title: m.title,
           topics: (m.topics || []).map((t: any) => t.label),
+          resources: (m.resources || []).map((r: any) => `[${r.format}] ${r.title}`),
         })),
         projects: (phase.projects || []).map((p: any) => ({
           title: p.title,
@@ -2429,9 +2430,9 @@ async function auditAndRepairExpandedRoadmap(
     const auditPrompt = [
       `Audit the expanded "${outline.title}" curriculum for MATERIAL, HIGH-SEVERITY structural defects ONLY.`,
       'Do NOT nitpick phrasing or style. Flag an issue as severity "high" ONLY if one of these 3 hard structural invariants is clearly broken:',
-      '1. untaught_prerequisite: A phase project requires a specific tool, language, framework, or technique that was NOT taught in that phase or any earlier phase.',
+      '1. untaught_prerequisite: Cumulative Prerequisite Closure is violated—a module, assigned resource, or project in Phase N presupposes a specific tool, framework, concept, or level of formal/domain maturity that has NOT been taught in Phases 1..N.',
       '2. missing_core_scope: A major mechanism explicitly promised in plannedCoreScopes was completely omitted from that phase’s expandedModules topics.',
-      '3. inaccessible_setup: A project requires expensive enterprise cloud infrastructure, multi-GPU clusters, or paid-only SaaS/equipment with NO solo-local consumer-hardware or free-tier fallback.',
+      '3. inaccessible_setup: A project requires expensive enterprise infrastructure, specialized institutional facilities/equipment, or paid-only suites with NO solo-accessible personal, open-source, or simulated fallback.',
       'If no material high-severity defect exists, return {"issues": []}.',
       '',
       'CURRICULUM DIGEST:',
@@ -3293,7 +3294,7 @@ async function startServer() {
       '2. Rate ALL 5 capability dimensions (`dimensionRatings`): Understanding, Execution, Diagnosis, Judgment, Transfer & Adaptability — each as Emerging | Developing | Capable | Resilient with concrete evidence.',
       '3. Diagnose `primaryLimitingFactor` (the #1 gap currently holding back real-world performance) and prescribe `recommendedIntervention` (the single highest-leverage next step to close it).',
       hasArtifact
-        ? '4. The learner ALSO submitted a real work artifact below. You MUST populate `artifactAudit` by rigorously inspecting it for concrete bugs, edge cases, reliability/security holes, sound patterns, and highest-leverage next refactor.'
+        ? '4. The learner ALSO submitted a real work artifact below. You MUST populate `artifactAudit` by rigorously inspecting it for concrete defects, edge cases, risk/reliability holes, sound patterns, and highest-leverage next revision.'
         : '4. No work artifact was submitted; omit `artifactAudit`.',
       '5. Set `passed: true` ONLY when capability is genuinely solid (at least 3 dimensions at Capable/Resilient, zero Needs Work verdicts on core probes, and artifactAudit is not Needs Refactor).',
       '',

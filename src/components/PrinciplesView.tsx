@@ -38,19 +38,19 @@ const PRINCIPLES: PrincipleItem[] = [
     number: '02',
     category: 'Projects & Scope',
     enforcement: 'Architecture + Code',
-    title: 'Solo-Local Consumer-Hardware Defaults',
-    rule: 'Every applied project must run independently on standard consumer hardware—using open-source tools, compact local models/datasets, local containers/emulators, or free-tier fallbacks instead of paid cloud clusters, enterprise SaaS, or multi-person teams.',
+    title: 'Solo-Accessible Practice Defaults',
+    rule: 'Every applied project must run independently for a solo learner using standard personal setups—open/free-tier tools, compact representative samples, or realistic simulated fallbacks instead of expensive enterprise infrastructure, specialized institutional facilities, or multi-person teams.',
     whyItMatters:
-      'Keeps every phase genuinely buildable by a solo learner without prohibitive cloud bills or team overhead.',
+      'Keeps every phase genuinely executable by an independent learner without prohibitive infrastructure costs or team overhead.',
   },
   {
     number: '03',
     category: 'Pedagogy',
     enforcement: 'Curriculum Architecture',
     title: 'Intuition Before Formalism (~40–50% Foundations)',
-    rule: 'Dedicate the first 40–50% of a zero-to-mastery roadmap to building deep visual, physical, and causal mental models before formal notation or dense specifications—giving classical first-principles paradigms their own phase whenever both classical and modern layers are load-bearing.',
+    rule: 'Dedicate the first 40–50% of a zero-to-mastery roadmap to building visual, physical, and causal mental models toward full formal rigor—never instead of it—giving every load-bearing theoretical or formal foundation unhurried coverage without merging distinct foundational or classical paradigms into one rushed phase.',
     whyItMatters:
-      'Higher-level concepts in later phases click naturally instead of feeling like memorized magic when foundational intuition is rock-solid.',
+      'Higher-level concepts and formal rigor in later phases click naturally instead of feeling like memorized magic when foundational intuition is rock-solid.',
   },
   {
     number: '04',
@@ -128,19 +128,19 @@ const PRINCIPLES: PrincipleItem[] = [
     number: '12',
     category: 'Projects & Scope',
     enforcement: 'Architecture + Code',
-    title: 'Zero Untaught Project Prerequisites',
-    rule: 'Every tool, language, framework, interface layer, or artifact required by a project deliverable must have been explicitly taught in that phase or an earlier one—verified after expansion by the semantic coherence audit.',
+    title: 'Cumulative Prerequisite Closure',
+    rule: 'At every Phase N, every module, assigned resource, and project deliverable must be genuinely learnable and executable using only Phases 1..N—never presupposing untaught frameworks, later-phase tools, or premature graduate maturity.',
     whyItMatters:
-      'Eliminates hidden prerequisite jumps where a project demands stacks or deliverables that were never actually taught.',
+      'Eliminates hidden prerequisite jumps, inverted phase order, and overly advanced early textbooks in one unified check.',
   },
   {
     number: '13',
     category: 'Pedagogy',
     enforcement: 'Curriculum Architecture',
-    title: 'Build Before You Defend',
-    rule: 'Never place a security, governance, compliance, audit, or failure-mode module for a capability unless an earlier or current module explicitly teaches how to design and build that capability from first principles.',
+    title: 'Build Before You Critique or Harden',
+    rule: 'Never place an auditing, governance, compliance, hardening, or failure-analysis module for a system or capability unless an earlier or current module explicitly teaches how to design, build, or operate that capability from first principles.',
     whyItMatters:
-      'Prevents roadmaps from auditing, governing, or hardening capabilities that were never actually taught how to build.',
+      'Prevents roadmaps from auditing, governing, or hardening systems the learner was never taught how to build or run.',
   },
   {
     number: '14',
@@ -156,9 +156,9 @@ const PRINCIPLES: PrincipleItem[] = [
     category: 'Timing & Verification',
     enforcement: 'Enforced in Code',
     title: 'Automated Semantic Coherence Audit',
-    rule: 'After expansion and link verification, a dedicated semantic audit inspects the full curriculum for untaught project prerequisites, omitted planned core mechanisms, or inaccessible hardware/cloud setups, surgically repairing only failing phases.',
+    rule: 'After expansion and link verification, a dedicated semantic audit inspects every phase’s modules, resources, and projects for broken prerequisite closure, omitted planned core mechanisms, or inaccessible enterprise/institutional setups, surgically repairing only failing phases.',
     whyItMatters:
-      'Catches subtle structural slips across parallel phase expansions before the roadmap ever reaches the learner.',
+      'Catches subtle structural, ordering, and resource-level slips across parallel phase expansions before the roadmap ever reaches the learner.',
   },
   {
     number: '16',
