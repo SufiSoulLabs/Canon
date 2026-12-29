@@ -1,0 +1,8 @@
+{
+  "name": "Remix Canon",
+  "description": "A customized highest signal path to your future",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
